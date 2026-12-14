@@ -51,7 +51,7 @@ def parse_function_schema(
     throw_on_missing_type_id: bool = False,
 ) -> ParseFunctionSchemaResult:
     """Convert function name, input(s) & output into ComputeModuleFunctionSchema"""
-    type_hints = typing.get_type_hints(function_ref, globalns={})
+    type_hints = typing.get_type_hints(function_ref)
     inputs, root_class_node = _extract_inputs(type_hints)
     is_context_typed = _check_is_context_typed(type_hints)
     output = _extract_output(type_hints)
@@ -105,7 +105,7 @@ def _extract_inputs(
     inputs = []
     root_node_children: typing.Dict[str, PythonClassNode] = {}
     _assert_is_valid_custom_type(payload)
-    field_hints = typing.get_type_hints(payload, globalns={})
+    field_hints = typing.get_type_hints(payload)
     for field_name, value_type_hint in field_hints.items():
         # TODO: self-referencing classes??
         value_data_type, value_class_node = _extract_data_type(value_type_hint)
@@ -305,7 +305,7 @@ def _extract_data_type(type_hint: typing.Any) -> typing.Tuple[DataTypeDict, Pyth
     _assert_is_valid_custom_type(type_hint)
     custom_type_fields = {}
     child_class_nodes = {}
-    for field_name, field_type_hint in typing.get_type_hints(type_hint, globalns={}).items():
+    for field_name, field_type_hint in typing.get_type_hints(type_hint).items():
         custom_type_fields[field_name], child_class_node = _extract_data_type(field_type_hint)
         if child_class_node:
             child_class_nodes[field_name] = child_class_node
@@ -335,7 +335,7 @@ def _assert_is_valid_custom_type(item: typing.Any) -> None:
     # So we only want to validate if this is a true class
     if issubclass(item, dict):
         return
-    type_hints = typing.get_type_hints(item, globalns={})
+    type_hints = typing.get_type_hints(item)
     init_spec: inspect.FullArgSpec = inspect.getfullargspec(item.__init__)
     init_args = init_spec.args
     init_args.remove("self")
@@ -348,13 +348,13 @@ def _assert_is_valid_custom_type(item: typing.Any) -> None:
 
 
 def _check_restrictions_on__init__(init_spec: inspect.FullArgSpec, item: typing.Any) -> None:
-    annotations = init_spec.annotations
+    annotations = typing.get_type_hints(item.__init__)
     annotations.pop(RETURN_KEY, None)
     # Check that the init args have type annotations that match the fields
-    if typing.get_type_hints(item, globalns={}) != annotations:
+    if typing.get_type_hints(item) != annotations:
         raise ValueError(
             "Custom Type {} should have init args type annotations {} that match the fields type annotations {}".format(
-                item.__name__, typing.get_type_hints(item, globalns={}), annotations
+                item.__name__, typing.get_type_hints(item), annotations
             )
         )
 

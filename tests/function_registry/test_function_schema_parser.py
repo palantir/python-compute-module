@@ -13,11 +13,15 @@
 #  limitations under the License.
 
 
+import inspect
+import sys
+import types
 from dataclasses import dataclass, field
 from typing import List, Optional, TypedDict, Union
 
 import pytest
 
+import tests.function_registry.dummy_app as dummy_app
 from compute_modules.context import QueryContext
 from compute_modules.function_registry.function_schema_parser import parse_function_schema
 from compute_modules.function_registry.types import ComputeModuleFunctionSchema, FunctionOutputType
@@ -426,3 +430,19 @@ def test_function_schema_parser_generator_output() -> None:
     parse_result = parse_function_schema(dummy_func_5, "dummy_func_5", [], {})
     assert parse_result.function_schema["functionName"] == "dummy_func_5"
     assert parse_result.function_schema["output"] == EXPECTED_OUTPUT_4
+
+
+def test_function_schema_parser_postponed_annotations() -> None:
+    """The same module with `from __future__ import annotations` gives the same schemas"""
+    postponed = types.ModuleType("dummy_app_postponed")
+    sys.modules[postponed.__name__] = postponed
+    try:
+        source = "from __future__ import annotations\n" + inspect.getsource(dummy_app)
+        exec(compile(source, dummy_app.__file__, "exec"), postponed.__dict__)
+        for name in ["dummy_func_1", "dummy_func_2", "dummy_func_3", "dummy_func_5"]:
+            expected = parse_function_schema(getattr(dummy_app, name), name, [], {})
+            actual = parse_function_schema(getattr(postponed, name), name, [], {})
+            assert actual.function_schema == expected.function_schema
+            assert actual.is_context_typed == expected.is_context_typed
+    finally:
+        del sys.modules[postponed.__name__]
